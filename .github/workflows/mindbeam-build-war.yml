@@ -23,9 +23,16 @@ jobs:
           java-version: "17"
           distribution: temurin
           cache: maven
+          # RSpace's pom runs maven-toolchains-plugin and requires a toolchain
+          # declared with vendor 'openjdk'. Without this the build fails at
+          # "No toolchain matched" before compiling anything.
+          mvn-toolchain-vendor: openjdk
 
       - name: Show toolchain
-        run: java -version && mvn -v
+        run: |
+          java -version && mvn -v
+          echo "--- generated toolchains.xml ---"
+          cat ~/.m2/toolchains.xml
 
       - name: Build WAR
         run: mvn -B -DskipTests -Dmaven.test.skip=true package
