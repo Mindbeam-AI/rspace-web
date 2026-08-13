@@ -57,6 +57,10 @@
 
         </script>
 
+
+    <%-- Mindbeam companion tools: adds the lab-materials panel to every page.
+         Served same-origin via the reverse proxy at /companion-embed/. --%>
+    <script defer src="/companion-embed/embed.js"></script>
 </head>
 <body
     <decorator:getProperty property="body.id" writeEntireProperty="true"/>
