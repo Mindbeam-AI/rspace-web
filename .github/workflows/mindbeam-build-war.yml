@@ -1,0 +1,54 @@
+# Build the RSpace WAR from our fork and publish it as a downloadable artifact.
+#
+# This is how the production instance gets its binary: a build nobody has to run
+# on a laptop, reproducible from a commit id. Tests are skipped — the suite needs
+# a database and we are not changing Java logic yet, only the JSP decorator.
+name: Build RSpace WAR (Mindbeam)
+
+on:
+  push:
+    branches: ["mindbeam/**"]
+  workflow_dispatch:
+
+jobs:
+  war:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: temurin
+          cache: maven
+          # RSpace's pom runs maven-toolchains-plugin and requires a toolchain
+          # declared with vendor 'openjdk'. Without this the build fails at
+          # "No toolchain matched" before compiling anything.
+          mvn-toolchain-vendor: openjdk
+
+      - name: Show toolchain
+        run: |
+          java -version && mvn -v
+          echo "--- generated toolchains.xml ---"
+          cat ~/.m2/toolchains.xml
+
+      - name: Build WAR
+        run: mvn -B -DskipTests -Dmaven.test.skip=true package
+
+      - name: Locate artifact
+        id: find
+        run: |
+          war=$(find . -name "*.war" -not -path "*/node_modules/*" | head -1)
+          echo "war=$war" >> "$GITHUB_OUTPUT"
+          ls -la "$war"
+          # Prove our change actually made it into the packaged artifact.
+          unzip -p "$war" WEB-INF/decorators/default.jsp | grep -c companion-embed \
+            && echo "companion script present in WAR"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rspace-war
+          path: ${{ steps.find.outputs.war }}
+          retention-days: 14

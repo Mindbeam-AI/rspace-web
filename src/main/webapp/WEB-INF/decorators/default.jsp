@@ -57,6 +57,9 @@
 
         </script>
 
+    <%-- Mindbeam companion tools: adds the lab-materials panel to every page.
+         Served same-origin via the reverse proxy at /companion-embed/. --%>
+    <script defer src="/companion-embed/embed.js"></script>
 </head>
 <body id="<sitemesh:write property='body.id'/>" class="<sitemesh:write property='body.class'/>">
 
