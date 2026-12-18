@@ -1,8 +1,8 @@
 # Build the RSpace WAR from our fork and publish it as a downloadable artifact.
 #
-# This is how the production instance gets its binary: a build nobody has to run
-# on a laptop, reproducible from a commit id. Tests are skipped — the suite needs
-# a database and we are not changing Java logic yet, only the JSP decorator.
+# Mirrors upstream's own packaging steps: Maven runs on Java 21 (the code is
+# still compiled for 17, which production runs) and -DgenerateReactDist bundles
+# the React UI. Tests are skipped: they need a database, and we only change a JSP.
 name: Build RSpace WAR (Mindbeam)
 
 on:
@@ -15,37 +15,40 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6.3.0
         with:
-          java-version: "17"
+          java-version: "21"
           distribution: temurin
           cache: maven
-          # RSpace's pom runs maven-toolchains-plugin and requires a toolchain
-          # declared with vendor 'openjdk'. Without this the build fails at
-          # "No toolchain matched" before compiling anything.
-          mvn-toolchain-vendor: openjdk
 
-      - name: Show toolchain
-        run: |
-          java -version && mvn -v
-          echo "--- generated toolchains.xml ---"
-          cat ~/.m2/toolchains.xml
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6.1.1
+
+      - name: Set up Node
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: package.json
 
       - name: Build WAR
-        run: mvn -B -DskipTests -Dmaven.test.skip=true package
+        run: ./mvnw -B clean package -DgenerateReactDist -DskipTests -Dtimestamp=${{ github.run_id }}
 
-      - name: Locate artifact
+      - name: Check WAR contents
         id: find
         run: |
-          war=$(find . -name "*.war" -not -path "*/node_modules/*" | head -1)
+          set -euo pipefail
+          war=$(ls target/*.war | head -1)
           echo "war=$war" >> "$GITHUB_OUTPUT"
           ls -la "$war"
-          # Prove our change actually made it into the packaged artifact.
-          unzip -p "$war" WEB-INF/decorators/default.jsp | grep -c companion-embed \
-            && echo "companion script present in WAR"
+          unzip -Z1 "$war" > entries.txt
+          unzip -p "$war" WEB-INF/decorators/default.jsp > decorator.txt
+          grep -q '/companion-embed/embed.js' decorator.txt || { echo "companion script missing"; exit 1; }
+          js=$(grep -cE '^ui/dist/.*\.js$' entries.txt || true)
+          echo "React bundle files: $js"
+          [ "$js" -gt 0 ] || { echo "React UI missing"; exit 1; }
+          if grep -q 'zwibbler2/' entries.txt; then echo "Zwibbler must not be shipped"; exit 1; fi
 
       - uses: actions/upload-artifact@v4
         with:
